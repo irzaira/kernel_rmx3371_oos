@@ -39,6 +39,8 @@ jobs:
         curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash -s -- $REF
         git -C KernelSU log -1 --format='BakaSU commit: %H'
         ls -la drivers/kernelsu | head -2
+        echo "== Cek simbol KPM di Kconfig BakaSU =="
+        grep -n "KPM" drivers/kernelsu/Kconfig || echo "PERINGATAN: tidak ada simbol KPM di Kconfig BakaSU"
 
     - name: Build & Package Kernel
       run: |
@@ -68,6 +70,13 @@ jobs:
         echo "== KSU/SUSFS di .config =="
         grep -E "^CONFIG_KSU" out/.config
         test "$(grep -c -E '^CONFIG_KSU(_SUSFS.*)?=y' out/.config)" = 10 || { echo "Opsi KSU/SUSFS tidak lengkap di .config"; exit 1; }
+
+        echo "== KPM / KALLSYMS / MODULE_SIG di .config =="
+        grep -E "^(# )?CONFIG_(KPM|KALLSYMS|KALLSYMS_ALL|MODULE_SIG|MODULE_SIG_FORCE)[= ]" out/.config || true
+        grep -q '^CONFIG_KPM=y' out/.config || { echo "CONFIG_KPM tidak aktif (simbol tidak dikenal atau BakaSU tanpa KPM)"; exit 1; }
+        grep -q '^CONFIG_KALLSYMS=y' out/.config || { echo "CONFIG_KALLSYMS tidak aktif"; exit 1; }
+        grep -q '^CONFIG_KALLSYMS_ALL=y' out/.config || { echo "CONFIG_KALLSYMS_ALL tidak aktif"; exit 1; }
+        if grep -q '^CONFIG_MODULE_SIG=y' out/.config; then echo "MODULE_SIG masih aktif"; exit 1; fi
 
         echo "Compiling kernel..."
         make ${MAKE_ARGS} -j$(nproc) 2>&1 | tee build.log
