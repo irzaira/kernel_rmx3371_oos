@@ -75,6 +75,8 @@ jobs:
         grep -q '^CONFIG_KALLSYMS_ALL=y' out/.config || { echo "CONFIG_KALLSYMS_ALL tidak aktif"; exit 1; }
         if grep -q '^CONFIG_MODULE_SIG=y' out/.config; then echo "MODULE_SIG masih aktif"; exit 1; fi
 
+        grep -q "^CONFIG_UCLAMP_TASK=y" out/.config || { echo "UCLAMP tidak aktif"; exit 1; }
+        grep -q "^CONFIG_UCLAMP_TASK_GROUP=y" out/.config || { echo "UCLAMP_TASK_GROUP tidak aktif"; exit 1; }
         echo "Compiling kernel..."
         make ${MAKE_ARGS} -j$(nproc) 2>&1 | tee build.log
 
