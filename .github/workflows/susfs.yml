@@ -60,7 +60,7 @@ jobs:
         export HOSTCC=clang
         export HOSTCXX=clang++
 
-        MAKE_ARGS="O=${OUT_DIR} ARCH=${ARCH} LLVM_IAS=1 CROSS_COMPILE=${CROSS_COMPILE} CC=${CC} HOSTCC=${HOSTCC} HOSTCXX=${HOSTCXX} NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip"
+        MAKE_ARGS="O=${OUT_DIR} ARCH=${ARCH} LLVM_IAS=1 LD=ld.lld CROSS_COMPILE=${CROSS_COMPILE} CC=${CC} HOSTCC=${HOSTCC} HOSTCXX=${HOSTCXX} NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip"
 
         echo "Configuring kernel..."
         make ${MAKE_ARGS} ${CONFIG}
