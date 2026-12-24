@@ -1,4 +1,4 @@
-name: Build Aurora with KernelSU-Next
+name: Build perf (RKSU + Magisk)
 
 on:
   push:
@@ -8,6 +8,10 @@ on:
 jobs:
   build:
     runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [RKSU, Magisk]
 
     steps:
     - name: Checkout kernel source
@@ -28,18 +32,19 @@ jobs:
       run: |
         git clone --depth=1 https://gitlab.com/yassshhhhh15/clang-23.git tc
 
-    - name: Setup BakaSU
+    - name: Setup RKSU
+      if: matrix.variant == 'RKSU'
       run: |
-        curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/aff55cb161b41be6668079b32db9b8609c7640fa/kernel/setup.sh" | bash -s aff55cb161b41be6668079b32db9b8609c7640fa
-        sed -i "s/KERNEL_VERSION(4, 14, 222)/KERNEL_VERSION(5, 2, 0)/" KernelSU-Next/kernel/compat/kernel_compat.h
+        curl -LSs "https://raw.githubusercontent.com/rsuntk/KernelSU/078583bef7ff723796f81fa46b073b5f33322fa4/kernel/setup.sh" | bash -s 078583bef7ff723796f81fa46b073b5f33322fa4
 
     - name: Configure KernelSU Manual Hooks
+      if: matrix.variant == 'RKSU'
       run: |
         cat >> arch/arm64/configs/vendor/kona-perf_defconfig << 'EOF'
 
-        # BakaSU
+        # RKSU
         CONFIG_KSU=y
-        CONFIG_KSU_MANUAL_HOOK=y
+        CONFIG_KSU_TAMPER_SYSCALL_TABLE=y
         EOF
 
     - name: Build & Package Kernel
@@ -49,6 +54,8 @@ jobs:
 
         DT=$(date +"%Y%m%d-%H%M")
         CONFIG=vendor/kona-perf_defconfig
+        sed -i "s/^CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION=\"-perf\"/" arch/arm64/configs/$CONFIG
+        export LOCALVERSION=
 
         export ARCH=arm64
         export OUT_DIR=$(pwd)/out
@@ -76,7 +83,7 @@ jobs:
             OBJDUMP=llvm-objdump \
             STRIP=llvm-strip \
             ${CONFIG}
-          for t in security/selinux/ drivers/kernelsu/; do make O=${OUT_DIR} ARCH=${ARCH} LLVM_IAS=1 CROSS_COMPILE=${CROSS_COMPILE} CC=${CC} HOSTCC=${HOSTCC} HOSTCXX=${HOSTCXX} NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip -j$(nproc) $t || exit 1; done
+          for t in init/ security/selinux/ $(ls -d drivers/kernelsu/ 2>/dev/null); do make O=${OUT_DIR} ARCH=${ARCH} LLVM_IAS=1 CROSS_COMPILE=${CROSS_COMPILE} CC=${CC} HOSTCC=${HOSTCC} HOSTCXX=${HOSTCXX} NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip -j$(nproc) $t || exit 1; done
 
           make O=${OUT_DIR} \
             ARCH=${ARCH} \
@@ -100,7 +107,9 @@ jobs:
           cp out/arch/arm64/boot/dtb anykernel/
 
           cd anykernel
-          zip -r9 Aurora-RUI5-${DT}.zip *
+          echo perf > banner
+          sed -i "s/^kernel.string=.*/kernel.string=perf kernel RMX3371/" anykernel.sh
+          zip -r9 perf-RUI5-${{ matrix.variant }}-${DT}.zip *
         }
 
         compile
@@ -109,5 +118,5 @@ jobs:
     - name: Upload flashable zip
       uses: actions/upload-artifact@v4
       with:
-        name: Aurora-RUI5-KSUNext
+        name: perf-RUI5-${{ matrix.variant }}
         path: anykernel/*.zip
