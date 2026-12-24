@@ -31,6 +31,7 @@ jobs:
     - name: Setup BakaSU
       run: |
         curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/aff55cb161b41be6668079b32db9b8609c7640fa/kernel/setup.sh" | bash -s aff55cb161b41be6668079b32db9b8609c7640fa
+        sed -i "s/KERNEL_VERSION(4, 14, 222)/KERNEL_VERSION(5, 2, 0)/" KernelSU-Next/kernel/compat/kernel_compat.h
 
     - name: Configure KernelSU Manual Hooks
       run: |
@@ -75,6 +76,7 @@ jobs:
             OBJDUMP=llvm-objdump \
             STRIP=llvm-strip \
             ${CONFIG}
+          for t in security/selinux/ drivers/kernelsu/; do make O=${OUT_DIR} ARCH=${ARCH} LLVM_IAS=1 CROSS_COMPILE=${CROSS_COMPILE} CC=${CC} HOSTCC=${HOSTCC} HOSTCXX=${HOSTCXX} NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip -j$(nproc) $t || exit 1; done
 
           make O=${OUT_DIR} \
             ARCH=${ARCH} \
