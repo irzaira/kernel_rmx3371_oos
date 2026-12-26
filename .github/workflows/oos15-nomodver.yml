@@ -31,6 +31,7 @@ jobs:
     - name: Matikan opsi dan build
       run: |
         DEF=arch/arm64/configs/vendor/kona-perf_defconfig
+        sed -i 's#arch/arm64/configs/vendor/stock_defconfig#$(KCONFIG_CONFIG)#' kernel/Makefile
         OPSI="MODULE_SIG_FORCE MODULE_SIG MODVERSIONS CFI_CLANG CFI_CLANG_SHADOW LTO_CLANG LTO"
         for c in $OPSI; do scripts/config --file $DEF -d $c; done
 
