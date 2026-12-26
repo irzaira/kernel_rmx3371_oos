@@ -1,0 +1,70 @@
+name: Aurora OOS15 tanpa verifikasi modul
+
+on:
+  push:
+    branches: [ oos15-nomodver ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+    - name: Ambil source kernel
+      uses: actions/checkout@v4
+      with:
+        repository: yassshhhhh15/android_kernel_realme_sm8250
+        ref: 119c374e1cd89e5b0fb20fb5d87d93dc82d23b58
+
+    - name: Pasang alat build
+      run: |
+        sudo apt update
+        sudo apt install -y bc bison build-essential flex git libssl-dev \
+          libelf-dev lld llvm python3 python-is-python3 zip unzip cpio \
+          rsync curl gcc g++ binutils-aarch64-linux-gnu
+
+    - name: Ambil Clang 23 dan AnyKernel3
+      run: |
+        git clone --depth=1 https://gitlab.com/yassshhhhh15/clang-23.git tc
+        git clone --depth=1 https://github.com/yassshhhhh15/AnyKernel3.git anykernel
+
+    - name: Matikan opsi dan build
+      run: |
+        DEF=arch/arm64/configs/vendor/kona-perf_defconfig
+        OPSI="MODULE_SIG_FORCE MODULE_SIG MODVERSIONS CFI_CLANG CFI_CLANG_SHADOW LTO_CLANG LTO"
+        for c in $OPSI; do scripts/config --file $DEF -d $c; done
+
+        export PATH="$PWD/tc/clang/bin:$PATH"
+        M=(O="$PWD/out" ARCH=arm64 LLVM_IAS=1
+           CROSS_COMPILE="$PWD/tc/aarch64-linux-android-4.9/bin/aarch64-linux-android-"
+           CLANG_TRIPLE=aarch64-linux-gnu- CC=clang HOSTCC=clang HOSTCXX=clang++
+           NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip)
+
+        make "${M[@]}" vendor/kona-perf_defconfig
+
+        # Hentikan build kalau ada opsi yang hidup lagi
+        for c in $OPSI; do
+          if grep -E "^CONFIG_$c=" out/.config; then
+            echo "GAGAL: CONFIG_$c masih aktif"; exit 1
+          fi
+        done
+
+        make "${M[@]}" -j$(nproc)
+
+    - name: Kemas zip
+      run: |
+        cp out/arch/arm64/boot/Image out/arch/arm64/boot/dtb \
+           out/arch/arm64/boot/dtbo.img anykernel/
+        cp out/.config config-asli.txt
+
+    - name: Unggah zip flash
+      uses: actions/upload-artifact@v4
+      with:
+        name: Aurora-OOS15-nomodver
+        path: anykernel/
+
+    - name: Unggah config asli
+      uses: actions/upload-artifact@v4
+      with:
+        name: config-asli
+        path: config-asli.txt
