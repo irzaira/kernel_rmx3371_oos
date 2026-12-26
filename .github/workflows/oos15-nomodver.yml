@@ -1,4 +1,4 @@
-name: Aurora OOS15 tanpa verifikasi modul
+name: Aurora OOS15 4.19.157 untuk modul luar
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
 
     steps:
     - name: Ambil source kernel
@@ -20,52 +20,70 @@ jobs:
       run: |
         sudo apt update
         sudo apt install -y bc bison build-essential flex git libssl-dev \
-          libelf-dev lld llvm python3 python-is-python3 zip unzip cpio \
-          rsync curl gcc g++ binutils-aarch64-linux-gnu
+          libelf-dev clang-17 lld-17 llvm-17 python3 python-is-python3 zip \
+          unzip cpio rsync curl gcc g++ binutils-aarch64-linux-gnu
 
-    - name: Ambil Clang 23 dan AnyKernel3
+    - name: Ambil binutils Android dan AnyKernel3
       run: |
         git clone --depth=1 https://gitlab.com/yassshhhhh15/clang-23.git tc
         git clone --depth=1 https://github.com/yassshhhhh15/AnyKernel3.git anykernel
 
-    - name: Matikan opsi dan build
+    - name: Atur config dan build
       run: |
         DEF=arch/arm64/configs/vendor/kona-perf_defconfig
-        sed -i 's#arch/arm64/configs/vendor/stock_defconfig#$(KCONFIG_CONFIG)#' kernel/Makefile
-        OPSI="MODULE_SIG_FORCE MODULE_SIG MODVERSIONS CFI_CLANG CFI_CLANG_SHADOW LTO_CLANG LTO"
-        for c in $OPSI; do scripts/config --file $DEF -d $c; done
+        NYALA="SMP PREEMPT MODULES MODULE_UNLOAD MODVERSIONS LTO_NONE"
+        MATI="LOCALVERSION_AUTO MODULE_SIG MODULE_SIG_FORCE MODULE_SIG_ALL CFI_CLANG CFI_CLANG_SHADOW LTO_CLANG LTO"
+        scripts/config --file $DEF --set-str LOCALVERSION ""
+        for c in $NYALA; do scripts/config --file $DEF -e $c; done
+        for c in $MATI; do scripts/config --file $DEF -d $c; done
 
-        export PATH="$PWD/tc/clang/bin:$PATH"
-        M=(O="$PWD/out" ARCH=arm64 LLVM_IAS=1
+        # /proc/config.gz berisi config asli, bukan salinan pabrik
+        sed -i 's#arch/arm64/configs/vendor/stock_defconfig#$(KCONFIG_CONFIG)#' kernel/Makefile
+
+        # Clang 17 (17.0.6 dari Ubuntu); GNU ld tetap dari binutils Android
+        export PATH="/usr/lib/llvm-17/bin:$PATH"
+        clang --version | head -1
+        M=(O="$PWD/out" ARCH=arm64 LLVM_IAS=1 LOCALVERSION=
            CROSS_COMPILE="$PWD/tc/aarch64-linux-android-4.9/bin/aarch64-linux-android-"
            CLANG_TRIPLE=aarch64-linux-gnu- CC=clang HOSTCC=clang HOSTCXX=clang++
            NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip)
 
         make "${M[@]}" vendor/kona-perf_defconfig
 
-        # Hentikan build kalau ada opsi yang hidup lagi
-        for c in $OPSI; do
-          if grep -E "^CONFIG_$c=" out/.config; then
-            echo "GAGAL: CONFIG_$c masih aktif"; exit 1
-          fi
+        grep -E "CONFIG_LOCALVERSION|CONFIG_SMP=|CONFIG_PREEMPT=|CONFIG_MODULES=|CONFIG_MODULE_UNLOAD=|CONFIG_MODVERSIONS|CONFIG_MODULE_SIG|CONFIG_CFI_CLANG|CONFIG_LTO" out/.config
+
+        for c in $NYALA; do
+          grep -qx "CONFIG_$c=y" out/.config || { echo "GAGAL: CONFIG_$c tidak aktif"; exit 1; }
+        done
+        for c in $MATI; do
+          if grep -E "^CONFIG_$c=" out/.config; then echo "GAGAL: CONFIG_$c masih aktif"; exit 1; fi
         done
 
         make "${M[@]}" -j$(nproc)
+
+        cat out/include/generated/utsrelease.h
+        grep -q '"4.19.157"' out/include/generated/utsrelease.h || { echo "GAGAL: versi bukan 4.19.157"; exit 1; }
+        grep -aqF "4.19.157 SMP preempt mod_unload modversions aarch64" out/arch/arm64/boot/Image \
+          || { echo "GAGAL: vermagic tidak cocok"; exit 1; }
+        echo "vermagic cocok"
 
     - name: Kemas zip
       run: |
         cp out/arch/arm64/boot/Image out/arch/arm64/boot/dtb \
            out/arch/arm64/boot/dtbo.img anykernel/
         cp out/.config config-asli.txt
+        cp out/Module.symvers Module.symvers.txt
 
     - name: Unggah zip flash
       uses: actions/upload-artifact@v4
       with:
-        name: Aurora-OOS15-nomodver
+        name: Aurora-OOS15-4.19.157
         path: anykernel/
 
     - name: Unggah config asli
       uses: actions/upload-artifact@v4
       with:
         name: config-asli
-        path: config-asli.txt
+        path: |
+          config-asli.txt
+          Module.symvers.txt
